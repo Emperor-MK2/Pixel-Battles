@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пиксельная арена</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#12324a;--sky:#2f9be8;--grass:#3fae49;--paper:#f4fcff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);font:14px Rubik,sans-serif;background:#7fd0ff}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;image-rendering:pixelated}
+h2,h3,.logo,nav a,#save,#modes button{font-family:"Press Start 2P",monospace}
+h3{font-size:12px;line-height:1.6;margin:0 0 10px}
+.panel,.card{background:var(--paper);border:4px solid var(--ink);box-shadow:6px 6px 0 #12324a55}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin:0 0 18px;padding:12px 20px;border-width:0 0 4px}
+.logo{font-size:18px;color:var(--sky);text-shadow:2px 2px 0 var(--ink)}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+nav a{font-size:11px;color:var(--ink);text-decoration:none;padding:11px 14px;border:3px solid transparent}
+nav a:hover{border-color:var(--ink)} nav a.on{background:var(--grass);color:#fff;border-color:var(--ink)}
+button,input{font:inherit;color:var(--ink)}
+button{cursor:pointer;background:#fff;border:3px solid var(--ink);padding:9px 12px}
+button:hover{background:#d9f3ff} button.on{background:var(--sky);color:#fff}
+:focus-visible{outline:3px solid #ffcf33;outline-offset:2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;pointer-events:none}
+main{display:grid;grid-template-columns:180px minmax(0,880px);gap:20px;justify-content:center;align-items:start;padding:0 16px 120px}
+#tools{display:flex;flex-direction:column;gap:8px;padding:12px}
+#tools button{display:flex;gap:10px;align-items:center}
+#tools label{margin-top:8px} #size{width:100%}
+.stage{padding:14px}
+#modes,#boards{width:min(100%,max(440px,calc((100vh - 340px) * 4 / 3)));margin:0 auto}
+#modes{display:flex;gap:8px;margin-bottom:10px} #modes button{font-size:11px;flex:1}
+canvas#bg+*{position:relative}
+#boards canvas{display:block;width:100%;aspect-ratio:4/3;border:4px solid var(--ink);image-rendering:pixelated;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(#e6eef3 0 25%,#fff 0 50%) 0 0/3.125% 4.1667%}
+#boards canvas[hidden]{display:none}
+#palette{display:grid;grid-template-columns:repeat(36,1fr);margin-top:14px;border:3px solid var(--ink)}
+#palette button{height:18px;padding:0;border:0}
+#palette button.on{outline:3px solid #fff;box-shadow:0 0 0 5px #000;position:relative}
+#send{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+#color{width:60px;height:46px;cursor:pointer}
+#name{flex:1;min-width:160px;padding:10px;border:3px solid var(--ink)}
+#save{font-size:11px;background:var(--grass);color:#fff}
+#result{max-width:440px;margin:16px auto 0}
+#profile{max-width:1000px;margin:0 auto;padding:20px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.card{padding:14px;overflow-wrap:anywhere}
+.pics{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pics img{width:100%;border:2px solid var(--ink);background:#fff;image-rendering:pixelated}
+.stat{display:grid;grid-template-columns:80px 1fr 28px;gap:8px;align-items:center;margin:8px 0}.stat i{height:10px;background:var(--grass)}
+[hidden]{display:none!important}
+@media(max-width:760px){main{grid-template-columns:1fr}#tools{flex-direction:row;flex-wrap:wrap}.stage{order:-1}#modes,#boards{width:100%}#palette{grid-template-columns:repeat(18,1fr)}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<header class="panel"><div class="logo">Пиксельная арена</div>
+<nav><a href="#draw">Мастерская</a><a href="#profile">Профиль</a></nav></header>
+<main id="draw">
+<aside class="panel" id="tools" aria-label="Инструменты">
+ <button data-tool="pen" class="on">Карандаш</button>
+ <button data-tool="erase">Ластик</button>
+ <button data-tool="fill">Заливка</button>
+ <button data-tool="pick">Пипетка</button>
+ <button id="mirror">Зеркало</button>
+ <button id="undo">Отменить</button>
+  <button id="clear">Очистить</button>
+ <label>Кисть <input type="range" id="size" min="1" max="5" value="1"></label>
+</aside>
+<section class="stage panel">
+ <div id="modes"><button class="on">Персонаж</button><button>Атака</button></div>
+ <div id="boards"><canvas width="64" height="48"></canvas><canvas width="64" height="48" hidden></canvas></div>
+ <div id="palette"></div>
+ <div id="send">
+  <input type="color" id="color" value="#111111" aria-label="Любой цвет">
+  <input id="name" maxlength="24" placeholder="Имя бойца">
+  <button id="save">Отдать судье</button>
+ </div>
+ <div id="result" aria-live="polite"></div>
+</section>
+</main>
+<section id="profile" hidden><h2 class="panel" style="padding:14px">Мои бойцы</h2><div id="list"></div></section>
+<script>
+const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
+let owner;
+try{owner=localStorage.owner||(localStorage.owner=Date.now().toString(36)+Math.random().toString(36).slice(2))}
+catch{owner='guest-'+Math.random().toString(36).slice(2)}
+const boards=all('#boards canvas'), history=[[],[]];
+let mode=0, tool='pen', color='#111111', mirror=false, last=null;
+const ctx=()=>boards[mode].getContext('2d',{willReadFrequently:true});
+
+function setColor(c){color=c;$('#color').value=c;all('#palette button').forEach(b=>b.classList.toggle('on',b.dataset.c===c))}
+function hex(h,s,l){const a=s*Math.min(l,1-l);return '#'+[0,8,4].map(n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')}).join('')}
+for(let row=0;row<10;row++)for(let col=0;col<36;col++){
+ const c=row===0?hex(0,0,col/35):hex((col*10)%360,.85,.9-(row-1)*.095);
+ const b=document.createElement('button');b.style.background=c;b.dataset.c=c;b.ariaLabel='Цвет '+c;b.onclick=()=>setColor(c);$('#palette').append(b)}
+setColor(color);
+$('#color').oninput=e=>setColor(e.target.value);
+
+function dot(x,y){
+ const g=ctx(), s=+$('#size').value, o=Math.floor(s/2);
+ for(const px of mirror?[x,63-x]:[x]){
+  const left=px===x?px-o:px+o-s+1;
+  if(tool==='erase')g.clearRect(left,y-o,s,s);else{g.fillStyle=color;g.fillRect(left,y-o,s,s)}
+ }
+}
+function fill(x,y){
+ const g=ctx(), img=g.getImageData(0,0,64,48), d=new Uint32Array(img.data.buffer);
+ const from=d[y*64+x];
+ g.fillStyle=color;g.fillRect(x,y,1,1);
+ const to=new Uint32Array(g.getImageData(x,y,1,1).data.buffer)[0];
+ if(from===to)return;
+ const stack=[[x,y]];
+ while(stack.length){const [a,b]=stack.pop();
+  if(a<0||b<0||a>63||b>47||d[b*64+a]!==from)continue;
+  d[b*64+a]=to;stack.push([a+1,b],[a-1,b],[a,b+1],[a,b-1])}
+ g.putImageData(img,0,0);
+}
+function pos(e){const r=e.target.getBoundingClientRect(), b=e.target.clientLeft;
+ const f=(v,size,n)=>Math.max(0,Math.min(n-1,Math.floor((v-b)/size*n)));
+ return [f(e.clientX-r.left,e.target.clientWidth,64),f(e.clientY-r.top,e.target.clientHeight,48)]}
+for(const c of boards){
+ c.onpointerdown=e=>{
+  const [x,y]=pos(e);
+  if(tool==='pick'){const p=ctx().getImageData(x,y,1,1).data;
+   if(p[3])setColor('#'+[...p.slice(0,3)].map(v=>v.toString(16).padStart(2,'0')).join(''));return}
+  history[mode].push(ctx().getImageData(0,0,64,48));if(history[mode].length>30)history[mode].shift();
+  if(tool==='fill')return fill(x,y);
+  c.setPointerCapture(e.pointerId);last=[x,y];dot(x,y)};
+ c.onpointermove=e=>{if(!last)return;
+  const [x,y]=pos(e), n=Math.max(Math.abs(x-last[0]),Math.abs(y-last[1]));
+  for(let i=1;i<=n;i++)dot(Math.round(last[0]+(x-last[0])*i/n),Math.round(last[1]+(y-last[1])*i/n));
+  last=[x,y]};
+ c.onpointerup=c.onpointercancel=()=>last=null;
+}
+all('[data-tool]').forEach(b=>b.onclick=()=>{tool=b.dataset.tool;all('[data-tool]').forEach(o=>o.classList.toggle('on',o===b))});
+all('#modes button').forEach((b,i)=>b.onclick=()=>{mode=i;boards.forEach((c,j)=>c.hidden=i!==j);all('#modes button').forEach(o=>o.classList.toggle('on',o===b))});
+$('#mirror').onclick=e=>e.target.classList.toggle('on',mirror=!mirror);
+$('#undo').onclick=()=>{const s=history[mode].pop();if(s)ctx().putImageData(s,0,0)};
+$('#clear').onclick=()=>{history[mode].push(ctx().getImageData(0,0,64,48));ctx().clearRect(0,0,64,48)};
+
+function card(f){
+ const el=document.createElement('div');el.className='card';
+ const make=(tag,cls,text='',to=el)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;to.append(n);return n};
+ make('h3','',f.name);
+ const pics=make('div','pics');
+ for(const src of [f.body,f.attack]){const i=make('img','','',pics);i.src=src;i.alt='Рисунок бойца'}
+ for(const [k,label] of [['hp','Здоровье'],['power','Сила'],['speed','Скорость'],['defense','Защита']]){
+  const row=make('div','stat');make('span','',label,row);make('i','','',row).style.width=Math.min(100,f[k])+'%';make('b','',f[k],row)}
+ make('p','quote',f.comment);
+ return el}
+$('#save').onclick=async()=>{
+ const btn=$('#save'), out=$('#result'), name=$('#name').value.trim();
+ if(!name){out.textContent='Дай бойцу имя.';return}
+ btn.disabled=true;out.textContent='Судья разглядывает рисунок…';
+ try{
+  const r=await fetch('/api/fighters',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({owner,name,body:boards[0].toDataURL(),attack:boards[1].toDataURL()})});
+  const data=await r.json();
+  if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не получилось сохранить');
+  out.replaceChildren(card(data));
+ }catch(e){out.textContent=e.message}
+ btn.disabled=false};
+async function route(){
+ const prof=location.hash==='#profile';
+ $('#draw').hidden=prof;$('#profile').hidden=!prof;
+ all('nav a').forEach(a=>a.classList.toggle('on',a.hash===(prof?'#profile':'#draw')));
+ if(!prof)return;
+ const list=$('#list');
+ try{const items=await (await fetch('/api/fighters/'+owner)).json();
+  list.replaceChildren(...items.map(card));
+  if(!items.length)list.append(Object.assign(document.createElement('p'),{className:'card',textContent:'Пока пусто. Нарисуй первого бойца в мастерской.'}));
+ }catch{list.textContent='Сервер не отвечает.'}}
+onhashchange=route;route();
+const icons=['M4 20l4-1L19 8l-3-3L5 16z','M8 20h12M4 15l9-10 7 7-8 8H9z','M5 11l7-7 8 8-7 7zM20 16q3 5 0 5t0-5','M14 4l6 6-3 1-8 8-4 1 1-4 8-8z','M12 3v18M8 7l-5 5 5 5M16 7l5 5-5 5','M9 5L4 10l5 5M4 10h10a6 6 0 010 10','M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'];
+all('#tools button').forEach((b,i)=>b.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg>`));
+
+const bg=$('#bg'),g=bg.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let W,H,t=0,mx=0,night=false,flowers=[],shake={};
+const size=()=>{W=bg.width=Math.ceil(innerWidth/4);H=bg.height=Math.ceil(innerHeight/4)};
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
+const disc=(x,y,r,c)=>{for(let i=-r;i<=r;i++){const w=Math.floor(Math.sqrt(r*r-i*i));R(x-w,y+i,w*2+1,1,c)}};
+const hill=(x,base,a,f)=>Math.round(H*base+Math.sin(x*f)*a);
+const trees=()=>[.04,.11,.19,.81,.89,.96].map((p,i)=>({x:p*W,y:H*.8+(i%3)*4,i}));
+function scene(){
+ const sky=night?['#0f2255','#173272','#23488f','#35619f']:['#3fa9f5','#62bdfa','#8bd3ff','#bdeaff'];
+ sky.forEach((c,i)=>R(0,H*i/4,W,Math.ceil(H/4)+1,c));
+ if(night)for(let i=0;i<60;i++)if((i+t>>3)%9)R(i*97%W,i*53%(H*.5),1,1,'#fff');
+ const sx=W*.9-mx*3,sy=H*.24;
+ if(!night)for(let i=0;i<8;i++){const a=i*Math.PI/4+t/60;for(let r=14;r<19+(t>>3)%2*2;r++)R(sx+Math.cos(a)*r,sy+Math.sin(a)*r,2,2,'#ffe14a')}
+ disc(Math.round(sx),Math.round(sy),11,night?'#e8edff':'#ffd321');
+ for(let i=0;i<5;i++){const x=(i*W/4+t*(.15+i%3*.08))%(W+60)-30,y=H*(.14+i%3*.11),c=night?'#8fa3cf':'#fff';disc(Math.round(x),Math.round(y),6,c);disc(Math.round(x+9),Math.round(y-3),8,c);disc(Math.round(x+19),Math.round(y),5,c);R(x,y+2,20,5,c)}
+ for(let x=0;x<W;x++){const a=hill(x+mx*4,.7,9,.025);R(x,a,1,H-a,night?'#1f6650':'#78cc63');const b=hill(x+mx*9,.82,5,.045);R(x,b,1,H-b,night?'#17503c':'#3fae49')}
+ for(const tr of trees()){const x=Math.round(tr.x-mx*(6+tr.i%3*2)),y=Math.round(tr.y),w=Math.round(Math.sin(t/12+tr.i)+(shake[tr.i]>0?Math.sin(shake[tr.i]--*2)*3:0));
+  R(x-2,y-16,5,18,'#7a4a24');disc(x+w,y-24,11,'#1f7a35');disc(x-6+w,y-18,7,'#2c9440');disc(x+6+w,y-19,8,'#2c9440');disc(x-2+w,y-28,5,'#54b84f')}
+ for(let i=0;i<W;i+=7){const y=H*.88+(i*13%Math.max(1,H*.12));R(i+(t+i>>4)%2,y,1,3,'#2a8a38')}
+ for(const f of flowers){R(f.x,f.y,1,4,'#1f7a35');R(f.x-1,f.y-1,3,1,f.c);R(f.x,f.y-2,1,3,f.c);R(f.x,f.y-1,1,1,'#ffe14a')}
+}
+size();onresize=()=>{size();scene()};
+addEventListener('pointermove',e=>mx=still?0:e.clientX/innerWidth-.5);
+addEventListener('pointerdown',e=>{
+ if(e.target.closest('.panel,.card,button,input,#boards,#result,#send'))return;
+ const x=e.clientX/4,y=e.clientY/4;
+ const tr=trees().find(a=>Math.abs(x-a.x)<14&&y>a.y-36&&y<a.y);
+ if(Math.hypot(x-W*.9,y-H*.24)<18)night=!night;
+ else if(tr)shake[tr.i]=30;
+ else if(y>H*.72){flowers.push({x:Math.round(x),y:Math.round(y),c:['#ff5d9e','#fff','#e5383b','#8338ec'][flowers.length%4]});if(flowers.length>80)flowers.shift()}
+ scene()});
+scene();if(!still)setInterval(()=>{t++;scene()},80);
+</script>
+</body>
+</html>
